@@ -59,6 +59,7 @@ import {
   sortTasks,
   statsOf,
   subtaskCounts,
+  nestTasks,
   tasksByDay,
   type CalendarCell,
   type DueBucket,
@@ -906,25 +907,53 @@ function ListView({ data, m }: { data: ViewData; m: Messages }) {
 }
 
 /** The rows a view draws; each opens in the editor and completes in place. */
-function Rows({ tasks, data, m }: { tasks: readonly TodoistTask[]; data: ViewData; m: Messages }) {
+function Rows({
+  tasks,
+  data,
+  m,
+  depths
+}: {
+  tasks: readonly TodoistTask[]
+  data: ViewData
+  m: Messages
+  /** How deep each subtask sits under its parent; only the board nests. */
+  depths?: ReadonlyMap<string, number>
+}) {
   return (
     <Stack gap="xs">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} data={data} m={m} />
+        <TaskRow key={task.id} task={task} data={data} m={m} depth={depths?.get(task.id) ?? 0} />
       ))}
     </Stack>
   )
 }
 
+/** How far one level of nesting indents a subtask, and how many levels are drawn deeper. */
+const NEST_INDENT = 24
+const NEST_LEVELS = 4
+
 /**
  * One task. The title is `Text` in a `ListItem`, so a long one wraps and stays left-aligned; a
  * `Button` keeps its text on one line however narrow the sidebar gets, and cuts it off instead.
  */
-function TaskRow({ task, data, m }: { task: TodoistTask; data: ViewData; m: Messages }) {
+function TaskRow({
+  task,
+  data,
+  m,
+  depth = 0
+}: {
+  task: TodoistTask
+  data: ViewData
+  m: Messages
+  depth?: number
+}) {
   const disabled = read(closing).has(task.id) || read(busy)
   const meta = metaParts(task, data, m)
   return (
     <Row gap="none" align="start">
+      {depth === 0 ? null : (
+        <Box width={Math.min(depth, NEST_LEVELS) * NEST_INDENT} shrink={false} />
+      )}
       <Box paddingX="sm" paddingY="xs" shrink={false}>
         <IconButton
           icon="check"
@@ -1001,23 +1030,32 @@ function metaParts(task: TodoistTask, data: ViewData, m: Messages): OrcaNode[] {
   return parts
 }
 
-/** Nodes a row takes in Orca's tree: eight for the row and its title, then the line under it. */
-function rowCost(task: TodoistTask, data: ViewData, m: Messages): number {
+/**
+ * Nodes a row takes in Orca's tree: eight for the row and its title, one more for a subtask's
+ * indent, then the line under it.
+ */
+function rowCost(task: TodoistTask, data: ViewData, m: Messages, depth = 0): number {
   const meta = metaParts(task, data, m).length
-  return 8 + (meta === 0 ? 0 : meta + 1)
+  return 8 + (depth === 0 ? 0 : 1) + (meta === 0 ? 0 : meta + 1)
 }
 
 /** What one view drew, and how many rows it left out for Orca's tree limit; see ROW_BUDGET. */
 type TaskPage = { tasks: TodoistTask[]; hidden: number }
 
 /** Hands out the rows of each group in turn until the view's node budget runs out. */
-function pagerOf(data: ViewData, m: Messages): { page: TaskPage; take: (tasks: readonly TodoistTask[]) => TodoistTask[] } {
+function pagerOf(data: ViewData, m: Messages): {
+  page: TaskPage
+  take: (tasks: readonly TodoistTask[], depths?: ReadonlyMap<string, number>) => TodoistTask[]
+} {
   let left = ROW_BUDGET
   const page: TaskPage = { tasks: [], hidden: 0 }
-  const take = (tasks: readonly TodoistTask[]): TodoistTask[] => {
+  const take = (
+    tasks: readonly TodoistTask[],
+    depths?: ReadonlyMap<string, number>
+  ): TodoistTask[] => {
     const fitting: TodoistTask[] = []
     for (const task of tasks) {
-      const cost = rowCost(task, data, m)
+      const cost = rowCost(task, data, m, depths?.get(task.id) ?? 0)
       if (left < cost) {
         break
       }
@@ -1217,16 +1255,25 @@ function BoardView({ data, m }: { data: ViewData; m: Messages }) {
   const pager = pagerOf(data, m)
   return (
     <Stack gap="xs">
-      {columns.map((column) => (
-        <Collapsible
-          key={column.project.id}
-          title={column.project.name}
-          description={String(column.tasks.length)}
-          defaultOpen
-        >
-          <Rows tasks={pager.take(column.tasks)} data={data} m={m} />
-        </Collapsible>
-      ))}
+      {columns.map((column) => {
+        // Subtasks sit under their parent; the column's sort orders each level.
+        const nested = nestTasks(column.tasks)
+        const depths = new Map(nested.map(({ task, depth }) => [task.id, depth]))
+        const tasks = pager.take(
+          nested.map(({ task }) => task),
+          depths
+        )
+        return (
+          <Collapsible
+            key={column.project.id}
+            title={column.project.name}
+            description={String(column.tasks.length)}
+            defaultOpen
+          >
+            <Rows tasks={tasks} data={data} m={m} depths={depths} />
+          </Collapsible>
+        )
+      })}
       <LeftOut page={pager.page} m={m} />
     </Stack>
   )

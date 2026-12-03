@@ -326,6 +326,40 @@ test('switches to the calendar and board views', async () => {
   })
 })
 
+test('the board puts each subtask under its parent, indented, and the list does not', async () => {
+  const today = todayKey()
+  const tasks = [
+    task({ id: 'p', content: 'Parent task', due: dueOn(addDays(today, 2)), order: 0 }),
+    task({ id: 'o', content: 'Other task', due: dueOn(addDays(today, 1)), order: 1 }),
+    task({ id: 'c', content: 'Child task', parentId: 'p', due: dueOn(today), order: 2 }),
+    task({ id: 'g', content: 'Grandchild task', parentId: 'c', order: 3 })
+  ]
+  await withPanel({ requests: { 'todoist.get': () => readyView(tasks) } }, async (view) => {
+    const titles = (): string[] =>
+      view
+        .findAll({ type: 'ListItem' })
+        .map((item) => item.text.split(/ (?=Work)/)[0] ?? '')
+        .filter((text) => text.endsWith('task'))
+    /** The indent before a task's row, in pixels; 0 when it has none. */
+    const indentOf = (content: string): number => {
+      const row = nodesOf(view.tree(), 'Row').find(
+        (node) => nodesOf(node, 'ListItem').some((item) => wordsOf(item).startsWith(content))
+      )
+      const first = row?.children?.[0]
+      return typeof first === 'object' && first.type === 'Box' ? Number(first.props?.width ?? 0) : 0
+    }
+    // The list sorts by due date and does not nest.
+    assert.deepEqual(titles(), ['Child task', 'Other task', 'Parent task', 'Grandchild task'])
+    assert.equal(indentOf('Child task'), 0)
+    await view.select({ type: 'Tabs' }, 'board')
+    assert.deepEqual(titles(), ['Other task', 'Parent task', 'Child task', 'Grandchild task'])
+    assert.equal(indentOf('Parent task'), 0)
+    assert.equal(indentOf('Child task'), 24)
+    assert.equal(indentOf('Grandchild task'), 48)
+    nothingWentWrong(view)
+  })
+})
+
 test('completes a task and undoes it', async () => {
   const tasks = sampleTasks()
   let closed: string | null = null

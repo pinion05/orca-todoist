@@ -506,6 +506,52 @@ export function projectColumns(
     }))
 }
 
+/** A task in a nested list, and how many parents above it are in the same list. */
+export type NestedTask = { task: TodoistTask; depth: number }
+
+/**
+ * Puts each subtask directly under its parent, at any depth, keeping the order `tasks` came in
+ * among siblings. A subtask whose parent is not in `tasks` (filtered out, or completed) stays at
+ * the top level where it was. Each task appears once, even if parent links loop.
+ */
+export function nestTasks(tasks: readonly TodoistTask[]): NestedTask[] {
+  const present = new Set(tasks.map((task) => task.id))
+  const children = new Map<string, TodoistTask[]>()
+  const roots: TodoistTask[] = []
+  for (const task of tasks) {
+    if (task.parentId !== null && task.parentId !== task.id && present.has(task.parentId)) {
+      const list = children.get(task.parentId)
+      if (list === undefined) {
+        children.set(task.parentId, [task])
+      } else {
+        list.push(task)
+      }
+    } else {
+      roots.push(task)
+    }
+  }
+  const out: NestedTask[] = []
+  const placed = new Set<string>()
+  const visit = (task: TodoistTask, depth: number): void => {
+    if (placed.has(task.id)) {
+      return
+    }
+    placed.add(task.id)
+    out.push({ task, depth })
+    for (const child of children.get(task.id) ?? []) {
+      visit(child, depth + 1)
+    }
+  }
+  for (const task of roots) {
+    visit(task, 0)
+  }
+  // Tasks only reachable through a loop of parents have no root; keep them at the top level.
+  for (const task of tasks) {
+    visit(task, 0)
+  }
+  return out
+}
+
 /** The date a task is due, formatted in the account's time zone. */
 export function formatDay(
   dayKey: string,

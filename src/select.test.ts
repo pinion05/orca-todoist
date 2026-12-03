@@ -18,6 +18,7 @@ import {
   formatDay,
   formatTime,
   groupByBucket,
+  nestTasks,
   projectColumns,
   sortTasks,
   statsOf,
@@ -319,4 +320,38 @@ test('formatDay and formatTime produce a localized string', () => {
   assert.match(time ?? '', /2:00/)
   assert.equal(formatTime(null, 'en-US', 'Asia/Seoul'), null)
   assert.equal(formatTime('not a date', 'en-US', 'Asia/Seoul'), null)
+})
+
+function bare(id: string, parentId: string | null): TodoistTask {
+  return { ...snapshot.tasks[0]!, id, parentId }
+}
+
+function nested(tasks: readonly TodoistTask[]): string[] {
+  return nestTasks(tasks).map(({ task, depth }) => `${'-'.repeat(depth)}${task.id}`)
+}
+
+test('nestTasks puts subtasks under their parent, keeping sibling order', () => {
+  const tasks = [
+    bare('c1', 'p'),
+    bare('q', null),
+    bare('p', null),
+    bare('g1', 'c2'),
+    bare('c2', 'p')
+  ]
+  assert.deepEqual(nested(tasks), ['q', 'p', '-c1', '-c2', '--g1'])
+})
+
+test('nestTasks keeps a subtask whose parent is not listed at the top level, in place', () => {
+  assert.deepEqual(nested([bare('a', null), bare('orphan', 'gone'), bare('b', null)]), [
+    'a',
+    'orphan',
+    'b'
+  ])
+})
+
+test('nestTasks lists every task once even when parents loop', () => {
+  const tasks = [bare('x', 'y'), bare('y', 'x'), bare('self', 'self')]
+  const out = nested(tasks)
+  assert.equal(out.length, 3)
+  assert.deepEqual(out.map((id) => id.replace(/^-+/, '')).sort(), ['self', 'x', 'y'])
 })
