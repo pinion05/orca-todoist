@@ -1125,8 +1125,9 @@ function CalendarView({ data, m }: { data: ViewData; m: Messages }) {
 
 /**
  * One day of the month. Every cell starts from a zero width and takes an equal share of the row,
- * so the seven columns line up week after week; a cell sized by its content would not. A day with
- * tasks shows their number in a pill, red-tinted when the day is past.
+ * so the seven columns line up week after week; a cell sized by its content would not. The whole
+ * cell is one `ListItem`, so all of it highlights under the pointer and chooses the day, not only
+ * its number. A day with tasks shows their number in a pill, red-tinted when the day is past.
  */
 function DayCell({
   cell,
@@ -1142,32 +1143,42 @@ function DayCell({
   onPress: () => void
 }) {
   const tint = cell.key < todayKey ? 'danger' : 'accent'
+  const number = (
+    <Text size="md" weight={cell.today ? 'semibold' : 'medium'} muted={!cell.inMonth}>
+      {String(cell.day)}
+    </Text>
+  )
   return (
-    <Box grow width={0} gap="xs" align="center" paddingY="xs" radius="sm" background={selected ? 'muted' : undefined}>
-      {cell.today ? (
-        <Button size="xs" variant="solid" tone="accent" onPress={onPress}>
-          {String(cell.day)}
-        </Button>
-      ) : cell.inMonth ? (
-        <Button size="xs" variant={selected ? 'outline' : 'ghost'} onPress={onPress}>
-          {String(cell.day)}
-        </Button>
-      ) : (
-        <Box height={24} align="center" justify="center">
-          <Text size="xs" muted>
-            {String(cell.day)}
-          </Text>
-        </Box>
-      )}
-      {count === 0 ? (
-        <Box height={16} />
-      ) : (
-        <Box radius="full" paddingX="xs" background={tint}>
-          <Text size="xs" weight="medium" tone={tint}>
-            {String(count)}
-          </Text>
-        </Box>
-      )}
+    <Box grow width={0} radius="sm" background={selected ? 'muted' : undefined}>
+      <List>
+        <ListItem
+          key={`day:${cell.key}`}
+          current={selected}
+          disabled={!cell.inMonth}
+          onPress={cell.inMonth ? onPress : undefined}
+        >
+          <Box gap="xs" align="center">
+            {cell.today ? (
+              <Box width={28} height={28} radius="full" background="accent" border="accent" align="center" justify="center">
+                {number}
+              </Box>
+            ) : (
+              <Box height={28} align="center" justify="center">
+                {number}
+              </Box>
+            )}
+            {count === 0 ? (
+              <Box height={16} />
+            ) : (
+              <Box radius="full" paddingX="xs" background={tint}>
+                <Text size="xs" weight="medium" tone={tint}>
+                  {String(count)}
+                </Text>
+              </Box>
+            )}
+          </Box>
+        </ListItem>
+      </List>
     </Box>
   )
 }

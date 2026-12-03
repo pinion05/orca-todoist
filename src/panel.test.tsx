@@ -635,9 +635,12 @@ test('the calendar lines its days up in seven equal columns and marks the days t
       nodesOf(view.tree(), 'Box').find((node) => node.props?.border === true)
     const cellOf = (key: string): TreeNode | undefined =>
       nodesOf(frameOf()!, 'Box').find((node) => node.key === key)
-    /** What a day's count pill says; undefined when the day shows none. */
+    /** What a day's count pill says; undefined when the day shows none. Today's ring is round too,
+     *  but only the pill is padded. */
     const pillOf = (key: string): TreeNode | undefined =>
-      nodesOf(cellOf(key)!, 'Box').find((node) => node.props?.radius === 'full')
+      nodesOf(cellOf(key)!, 'Box').find(
+        (node) => node.props?.radius === 'full' && node.props?.paddingX === 'xs'
+      )
     // The weekday row and one row a week, each seven cells that start from no width, so they
     // share the row equally however long their content is.
     const rows = nodesOf(frameOf()!, 'Box').filter((node) => node.props?.direction === 'row')
@@ -660,7 +663,8 @@ test('the calendar lines its days up in seven equal columns and marks the days t
     const target = monthOf(tomorrow) === monthOf(today) ? tomorrow : yesterday
     const listed = target === tomorrow ? /^Tomorrow task/ : /^Yesterday task/
     assert.equal(view.find({ type: 'ListItem', text: listed }), null)
-    await view.press({ type: 'Button', text: String(Number(target.slice(8))) })
+    // The whole cell is the press target, not only its number.
+    await view.press({ testId: `day:${target}` })
     await view.settled()
     assert.ok(view.find({ type: 'ListItem', text: listed }))
     assert.equal(cellOf(target)?.props?.background, 'muted')
@@ -673,14 +677,15 @@ test('moving to another month selects a day in it', async () => {
   const todays = sampleTasks().filter((item) => item.due?.date === todayKey())
   await withPanel({ requests: { 'todoist.get': () => readyView(todays) } }, async (view) => {
     await view.select({ type: 'Tabs' }, 'calendar')
-    assert.ok(view.find({ type: 'ListItem' }))
+    const todaysRow = /^Write report/
+    assert.ok(view.find({ type: 'ListItem', text: todaysRow }))
     await view.press({ text: '›' })
     assert.equal(view.persisted.plugin['todoist.day'], `${addMonths(monthOf(todayKey()), 1)}-01`)
     // Nothing from the old month stays listed under the grid.
-    assert.equal(view.find({ type: 'ListItem' }), null)
+    assert.equal(view.find({ type: 'ListItem', text: todaysRow }), null)
     await view.press({ text: 'Today' })
     assert.equal(view.persisted.plugin['todoist.day'], todayKey())
-    assert.ok(view.find({ type: 'ListItem' }))
+    assert.ok(view.find({ type: 'ListItem', text: todaysRow }))
     nothingWentWrong(view)
   })
 })
