@@ -192,6 +192,13 @@ function sampleTasks(): TodoistTask[] {
   ]
 }
 
+/** A pressed circle shows its check for a moment before the task is closed. */
+async function checkShown(view: TestPanel): Promise<void> {
+  assert.ok(view.find({ text: '✓' }))
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  await view.settled()
+}
+
 /** The first Collapsible is the Filters card; opening it shows the Selects. */
 async function openFilters(view: TestPanel): Promise<void> {
   const filters = view.findAll({ type: 'Collapsible' })[0]
@@ -341,7 +348,8 @@ test('completes a task and undoes it', async () => {
       }
     },
     async (view) => {
-      await view.press({ label: 'Complete' })
+      await view.press({ testId: 'complete:t2' })
+      await checkShown(view)
       assert.equal(closed, 't2')
       assert.equal(view.find({ text: 'File taxes' }), null)
       const notice = view.findAll({ type: 'Callout' })[0]
@@ -528,7 +536,8 @@ test('reports a refused write', async () => {
       }
     },
     async (view) => {
-      await view.press({ label: 'Complete' })
+      await view.press({ testId: 'complete:t2' })
+      await checkShown(view)
       assert.equal(view.find({ type: 'Callout' })?.props.title, 'Could not update Todoist')
       nothingWentWrong(view)
     }

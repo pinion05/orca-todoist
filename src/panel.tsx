@@ -86,6 +86,8 @@ const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
  * list stops here and says how many rows it left out. The rest of the panel takes under 700.
  */
 const ROW_BUDGET = 4200
+/** How long a pressed circle shows its check before the task is closed. */
+const CHECK_SHOWN_MS = 350
 
 /** What a persisted view may hold, checked on the way out of storage. */
 function viewOf(value: string): PanelView {
@@ -292,12 +294,17 @@ async function addTask(): Promise<void> {
   }
 }
 
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
 async function completeTask(task: TodoistTask): Promise<void> {
   if (read(closing).has(task.id) || read(busy)) {
     return
   }
   set(closing, new Set(read(closing)).add(task.id))
   try {
+    // Let the filled circle show before the write: the worker posts the new view as soon as
+    // Todoist answers, which would take the row away mid-press.
+    await pause(CHECK_SHOWN_MS)
     const result = await plugin.request('task.close', { id: task.id })
     set(view, result.view)
     if (!result.ok) {
@@ -925,15 +932,8 @@ function TaskRow({ task, data, m }: { task: TodoistTask; data: ViewData; m: Mess
   const meta = metaParts(task, data, m)
   return (
     <Row gap="none" align="start">
-      <Box paddingX="sm" paddingY="xs" shrink={false}>
-        <IconButton
-          icon="check"
-          label={m.complete}
-          tooltip={m.complete}
-          size="xs"
-          disabled={disabled}
-          onPress={() => void completeTask(task)}
-        />
+      <Box shrink={false}>
+        <CompleteCircle task={task} />
       </Box>
       <Box grow>
         <List>
@@ -948,6 +948,43 @@ function TaskRow({ task, data, m }: { task: TodoistTask; data: ViewData; m: Mess
         </List>
       </Box>
     </Row>
+  )
+}
+
+/**
+ * The circle that completes a task, ringed in its priority's colour as in Todoist. A press fills
+ * it with a check, which stays for a moment before the task closes and leaves the list.
+ * `IconButton` has no round shape, so the circle is a `Box` inside a pressable `ListItem`.
+ */
+function CompleteCircle({ task }: { task: TodoistTask }) {
+  const done = read(closing).has(task.id)
+  const tone = priorityTone(task.priority)
+  const fill = tone === 'neutral' ? 'muted' : tone
+  return (
+    <List>
+      <ListItem
+        key={`complete:${task.id}`}
+        disabled={read(busy)}
+        onPress={() => void completeTask(task)}
+      >
+        <Box
+          width={18}
+          height={18}
+          radius="full"
+          border={tone}
+          background={done || tone === 'neutral' ? fill : 'none'}
+          align="center"
+          justify="center"
+          shrink={false}
+        >
+          {done ? (
+            <Text size="xs" weight="semibold" tone={tone === 'neutral' ? undefined : tone}>
+              ✓
+            </Text>
+          ) : null}
+        </Box>
+      </ListItem>
+    </List>
   )
 }
 
@@ -1001,10 +1038,13 @@ function metaParts(task: TodoistTask, data: ViewData, m: Messages): OrcaNode[] {
   return parts
 }
 
-/** Nodes a row takes in Orca's tree: eight for the row and its title, then the line under it. */
+/**
+ * Nodes a row takes in Orca's tree: twelve for the row, its circle (with the check a press puts
+ * in it) and its title, then the line under it.
+ */
 function rowCost(task: TodoistTask, data: ViewData, m: Messages): number {
   const meta = metaParts(task, data, m).length
-  return 8 + (meta === 0 ? 0 : meta + 1)
+  return 12 + (meta === 0 ? 0 : meta + 1)
 }
 
 /** What one view drew, and how many rows it left out for Orca's tree limit; see ROW_BUDGET. */
