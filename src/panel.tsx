@@ -108,6 +108,8 @@ const busy = atom(false)
 const closing = atom<ReadonlySet<string>>(new Set())
 /** The task whose editor is open; null shows the views. */
 const selected = atom<string | null>(null)
+/** List and board groups the person closed, as `list:<bucket>` or `board:<project id>`. */
+const collapsed = atom<ReadonlySet<string>>(new Set())
 /** The editor's draft, as text fields. */
 const form = atom<TaskDraft | null>(null)
 /** The editor's own error, such as a malformed date. */
@@ -890,19 +892,58 @@ function ListView({ data, m }: { data: ViewData; m: Messages }) {
     <Stack gap="xs">
       {groupByBucket(sorted, data.todayKey, data.timeZone, sortOf(read(sort)), data.projects).map(
         (group) => (
-          <Collapsible
+          <Group
             key={group.bucket}
+            id={`list:${group.bucket}`}
             title={m.buckets[group.bucket]}
-            description={String(group.tasks.length)}
-            defaultOpen
+            count={group.tasks.length}
           >
             <Rows tasks={pager.take(group.tasks)} data={data} m={m} />
-          </Collapsible>
+          </Group>
         )
       )}
       <LeftOut page={pager.page} m={m} />
     </Stack>
   )
+}
+
+/**
+ * A list or board group: a header that opens and closes it, with the task count beside the title.
+ * `Collapsible` can only put the count on a line of its own under the title.
+ */
+function Group({
+  id,
+  title,
+  count,
+  children
+}: {
+  id: string
+  title: string
+  count: number
+  children?: OrcaNode
+}) {
+  const open = !read(collapsed).has(id)
+  return (
+    <Stack gap="xs">
+      <List>
+        <ListItem icon={open ? 'expand' : 'next'} onPress={() => toggleGroup(id)}>
+          <Row gap="sm" align="center">
+            <Text weight="medium">{title}</Text>
+            <Text muted>{String(count)}</Text>
+          </Row>
+        </ListItem>
+      </List>
+      {open ? children : null}
+    </Stack>
+  )
+}
+
+function toggleGroup(id: string): void {
+  const next = new Set(read(collapsed))
+  if (!next.delete(id)) {
+    next.add(id)
+  }
+  set(collapsed, next)
 }
 
 /** The rows a view draws; each opens in the editor and completes in place. */
@@ -1218,14 +1259,14 @@ function BoardView({ data, m }: { data: ViewData; m: Messages }) {
   return (
     <Stack gap="xs">
       {columns.map((column) => (
-        <Collapsible
+        <Group
           key={column.project.id}
+          id={`board:${column.project.id}`}
           title={column.project.name}
-          description={String(column.tasks.length)}
-          defaultOpen
+          count={column.tasks.length}
         >
           <Rows tasks={pager.take(column.tasks)} data={data} m={m} />
-        </Collapsible>
+        </Group>
       ))}
       <LeftOut page={pager.page} m={m} />
     </Stack>

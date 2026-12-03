@@ -300,6 +300,18 @@ test('shows the stats, the list and its groups', async () => {
   })
 })
 
+test('shows each group count beside its title and closes the group', async () => {
+  await withPanel({ requests: { 'todoist.get': () => readyView(sampleTasks()) } }, async (view) => {
+    assert.ok(view.find({ text: 'Tomorrow 1' }))
+    assert.ok(view.find({ text: 'Read notes' }))
+    await view.press({ type: 'ListItem', text: 'Tomorrow 1' })
+    assert.equal(view.find({ text: 'Read notes' }), null)
+    await view.press({ type: 'ListItem', text: 'Tomorrow 1' })
+    assert.ok(view.find({ text: 'Read notes' }))
+    nothingWentWrong(view)
+  })
+})
+
 test('filters by project and by search', async () => {
   await withPanel({ requests: { 'todoist.get': () => readyView(sampleTasks()) } }, async (view) => {
     await openFilters(view)
@@ -321,7 +333,7 @@ test('switches to the calendar and board views', async () => {
     assert.ok(view.find({ text: 'Today' }))
     assert.ok(view.find({ text: '‹' }))
     await view.select({ type: 'Tabs' }, 'board')
-    assert.ok(view.find({ type: 'Collapsible' }))
+    assert.ok(view.find({ text: 'Work 3' }))
     nothingWentWrong(view)
   })
 })
